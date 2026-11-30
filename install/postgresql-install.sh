@@ -15,13 +15,15 @@ update_os
 
 setup_deb_based() {
   ver="${var_postgresql_version:-}"
-  [[ -n "$ver" ]] || read -r -p "${TAB3}Enter PostgreSQL version (15/16/17/18) [17]: " ver || true
+  [[ -n "$ver" ]] || read -r -p "${TAB3}Enter PostgreSQL version (15/16/17/18/19) [17]: " ver || true
   ver="${ver:-17}"
-  [[ $ver =~ ^(15|16|17|18)$ ]] || {
-    msg_error "Invalid PostgreSQL version: ${ver} (expected 15, 16, 17 or 18)"
+  [[ $ver =~ ^(15|16|17|18|19)$ ]] || {
+    msg_error "Invalid PostgreSQL version: ${ver} (expected 15, 16, 17, 18 or 19)"
     exit 64
   }
-  PG_VERSION=$ver setup_postgresql
+  local modules="${var_postgresql_modules:-${PG_MODULES:-}}"
+  [[ -n "$modules" ]] || read -r -p "${TAB3}Optional PostgreSQL modules (comma-separated, e.g. pgvector,cron) [none]: " modules || true
+  PG_VERSION="$ver" PG_MODULES="$modules" setup_postgresql
 
   cat <<EOF >/etc/postgresql/$ver/main/pg_hba.conf
 # PostgreSQL Client Authentication Configuration File
@@ -138,6 +140,10 @@ EOF
 }
 
 setup_alpine() {
+  if [[ -n "${var_postgresql_modules:-${PG_MODULES:-}}" ]]; then
+    msg_warn "Optional PostgreSQL modules via PG_MODULES are supported on Debian only"
+  fi
+
   ver="${var_postgresql_version:-}"
   [[ -n "$ver" ]] || read -r -p "${TAB3}Enter PostgreSQL version (16/17/18) [17]: " ver || true
   ver="${ver:-17}"

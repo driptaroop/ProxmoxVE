@@ -11,6 +11,8 @@ var_tags="${var_tags:-database}"
 var_cpu="${var_cpu:-1}"
 var_arm64="${var_arm64:-yes}"
 var_unprivileged="${var_unprivileged:-1}"
+export var_postgresql_version="${var_postgresql_version:-}"
+export var_postgresql_modules="${var_postgresql_modules:-${PG_MODULES:-}}"
 if [[ -z "${var_os:-}" ]] && command -v pveversion >/dev/null 2>&1; then
   var_os=$(msg_menu "Choose the container OS" \
     "debian" "Debian 13" \
@@ -40,10 +42,28 @@ update_deb_based() {
   msg_info "Updating ${APP} LXC"
   apt_update_safe
   $STD apt -y upgrade
+
+  if [[ -n "$var_postgresql_modules" ]]; then
+    local pg_major
+    if ! pg_major=$(pg_lsclusters --no-header | awk '{print $1}' | sort -u) ||
+      [[ ! "$pg_major" =~ ^[0-9]+$ || ! -x "/usr/lib/postgresql/$pg_major/bin/psql" ]]; then
+      msg_error "Adding PostgreSQL modules requires a single installed cluster major version and its matching psql client"
+      return 1
+    fi
+
+    # The default psql wrapper can pick a newer client than the installed server.
+    PATH="/usr/lib/postgresql/$pg_major/bin:$PATH" PG_VERSION="$pg_major" \
+      PG_MODULES="$var_postgresql_modules" USE_PGDG_REPO=true setup_postgresql || return $?
+  fi
+
   msg_ok "Updated successfully!"
 }
 
 update_alpine() {
+  if [[ -n "$var_postgresql_modules" ]]; then
+    msg_warn "Optional PostgreSQL modules via PG_MODULES are supported on Debian only"
+  fi
+
   msg_info "Updating Alpine Packages"
   $STD apk -U upgrade
   msg_ok "Updated Alpine Packages"
